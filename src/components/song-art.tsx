@@ -10,7 +10,7 @@ export function SongArt({ song, className = "size-11" }: SongArtProps) {
 
 	return (
 		<div
-			className={`relative shrink-0 overflow-hidden rounded-[10px] shadow-[inset_0_0_0_1px_rgb(31_27_22/0.08)] ${className}`}
+			className={`relative shrink-0 overflow-hidden rounded-full shadow-[inset_0_0_0_1px_rgb(31_27_22/0.08)] ${className}`}
 			style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}
 		>
 			{song.cover ? (

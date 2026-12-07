@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type TurnstileOptions = {
 	sitekey: string;
@@ -53,6 +53,7 @@ export function Turnstile({
 	const widgetId = useRef<string | null>(null);
 	const tokenCallback = useRef(onToken);
 	tokenCallback.current = onToken;
+	const [failed, setFailed] = useState(false);
 
 	const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 
@@ -63,6 +64,7 @@ export function Turnstile({
 		}
 
 		let cancelled = false;
+		setFailed(false);
 
 		loadTurnstile()
 			.then(() => {
@@ -75,10 +77,16 @@ export function Turnstile({
 					theme: "light",
 					callback: (token) => tokenCallback.current(token),
 					"expired-callback": () => tokenCallback.current(null),
-					"error-callback": () => tokenCallback.current(null),
+					"error-callback": () => {
+						tokenCallback.current(null);
+						if (!cancelled) setFailed(true);
+					},
 				});
 			})
-			.catch(() => tokenCallback.current(null));
+			.catch(() => {
+				tokenCallback.current(null);
+				if (!cancelled) setFailed(true);
+			});
 
 		return () => {
 			cancelled = true;
@@ -97,5 +105,15 @@ export function Turnstile({
 		);
 	}
 
-	return <div ref={container} className="min-h-[65px] w-full" />;
+	return (
+		<div>
+			<div ref={container} className="min-h-[65px] w-full" />
+			{failed && (
+				<p className="type-meta mt-2 text-error">
+					Verification couldn&rsquo;t load. Turn off tracker blockers or reload
+					the page, then try again.
+				</p>
+			)}
+		</div>
+	);
 }
