@@ -6,12 +6,16 @@ import type { SubmissionView } from "#/server/submissions";
 import { getPublicSubmissions } from "#/server/submissions";
 
 export const Route = createFileRoute("/from-someone")({
-	loader: () => getPublicSubmissions(),
+	loader: () => getPublicSubmissions({ data: {} }),
 	component: FromSomeone,
 });
 
 function FromSomeone() {
-	const submissions = Route.useLoaderData();
+	const initial = Route.useLoaderData();
+	const [submissions, setSubmissions] = useState(initial.items);
+	const [nextCursor, setNextCursor] = useState(initial.nextCursor);
+	const [loadingMore, setLoadingMore] = useState(false);
+	const [loadError, setLoadError] = useState("");
 	const [input, setInput] = useState("");
 	const [query, setQuery] = useState("");
 
@@ -19,6 +23,32 @@ function FromSomeone() {
 		const timer = setTimeout(() => setQuery(input.trim().toLowerCase()), 300);
 		return () => clearTimeout(timer);
 	}, [input]);
+
+	const loadMore = async () => {
+		if (!nextCursor || loadingMore) return;
+
+		setLoadingMore(true);
+		setLoadError("");
+
+		try {
+			const page = await getPublicSubmissions({
+				data: { cursor: nextCursor },
+			});
+
+			setSubmissions((previous) => {
+				const seen = new Set(previous.map((entry) => entry.id));
+				return [
+					...previous,
+					...page.items.filter((entry) => !seen.has(entry.id)),
+				];
+			});
+			setNextCursor(page.nextCursor);
+		} catch {
+			setLoadError("Could not load more messages.");
+		} finally {
+			setLoadingMore(false);
+		}
+	};
 
 	const filtered = submissions.filter((entry) => {
 		if (query === "") return true;
@@ -86,12 +116,16 @@ function FromSomeone() {
 						<p className="type-title mt-4 text-ink">
 							{query === ""
 								? "Nothing has been shared yet."
-								: `Nothing matches “${input.trim()}”.`}
+								: nextCursor
+									? "Nothing matches yet."
+									: `Nothing matches “${input.trim()}”.`}
 						</p>
 						<p className="type-meta mt-1">
 							{query === ""
 								? "Be the first to leave a message."
-								: "Try a name, a feeling, or a song."}
+								: nextCursor
+									? "Load more messages, then search again."
+									: "Try a name, a feeling, or a song."}
 						</p>
 					</div>
 				) : (
@@ -101,6 +135,22 @@ function FromSomeone() {
 						))}
 					</div>
 				)}
+
+				{nextCursor ? (
+					<div className="mt-10 flex flex-col items-center gap-2">
+						<button
+							type="button"
+							onClick={loadMore}
+							disabled={loadingMore}
+							className="action"
+						>
+							{loadingMore ? "Loading…" : "Load more messages"}
+						</button>
+						{loadError ? (
+							<p className="type-meta text-error">{loadError}</p>
+						) : null}
+					</div>
+				) : null}
 			</div>
 		</div>
 	);

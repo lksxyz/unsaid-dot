@@ -14,14 +14,21 @@ export type SubmissionView = {
 	createdAt: string;
 };
 
-export const getPublicSubmissions = createServerFn({ method: "GET" }).handler(
-	async () => {
+export type SubmissionsPage = {
+	items: SubmissionView[];
+	nextCursor: string | null;
+};
+
+type PageInput = { cursor?: string; limit?: number };
+
+export const getPublicSubmissions = createServerFn({ method: "GET" })
+	.validator((data: PageInput | undefined): PageInput => data ?? {})
+	.handler(async ({ data }) => {
 		const { listPublicSubmissions } = await import(
 			"#/server/submissions.server"
 		);
-		return listPublicSubmissions();
-	},
-);
+		return listPublicSubmissions(data);
+	});
 
 export const getSubmissionBySlug = createServerFn({ method: "GET" })
 	.validator((data: { slug: string }) => data)
