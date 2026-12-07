@@ -4,4 +4,5 @@ export type Song = {
 	artist: string;
 	cover?: string;
 	art?: readonly [string, string];
+	youtubeId?: string;
 };

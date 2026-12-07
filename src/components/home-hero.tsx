@@ -56,7 +56,7 @@ export function HomeHero() {
 						</Capsule>
 
 						<a href="/from-someone" className="text-link">
-							Read the ones left behind
+							See what others wrote
 						</a>
 					</div>
 				</div>

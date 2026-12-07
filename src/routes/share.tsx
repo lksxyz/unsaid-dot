@@ -8,6 +8,7 @@ import { Turnstile } from "#/components/turnstile";
 import type { Song } from "#/data/song";
 import { searchSongs } from "#/lib/itunes";
 import { useThumbmark } from "#/lib/use-thumbmark";
+import { getSongPlayback } from "#/server/playback";
 
 export const Route = createFileRoute("/share")({ component: Share });
 
@@ -77,6 +78,30 @@ function Share() {
 	useEffect(() => {
 		setOrigin(window.location.origin);
 	}, []);
+
+	useEffect(() => {
+		if (selectedSong === null || selectedSong.youtubeId) return;
+
+		let active = true;
+		const songId = selectedSong.id;
+
+		getSongPlayback({
+			data: { title: selectedSong.title, artist: selectedSong.artist },
+		})
+			.then((playback) => {
+				if (!active || !playback) return;
+				setSelectedSong((current) =>
+					current && current.id === songId && !current.youtubeId
+						? { ...current, youtubeId: playback.videoId }
+						: current,
+				);
+			})
+			.catch(() => {});
+
+		return () => {
+			active = false;
+		};
+	}, [selectedSong]);
 
 	useEffect(() => {
 		if (!copied) return;

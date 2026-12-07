@@ -84,7 +84,7 @@ function About() {
 				<div className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-3">
 					<Capsule href="/share">Write yours</Capsule>
 					<a href="/from-someone" className="text-link">
-						Read the ones left behind
+						See what others wrote
 					</a>
 				</div>
 			</div>

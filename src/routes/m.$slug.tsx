@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Capsule } from "#/components/capsule";
-import { SongArt } from "#/components/song-art";
+import { MusicPlayer } from "#/components/music-player";
 import { Turnstile } from "#/components/turnstile";
 import { useThumbmark } from "#/lib/use-thumbmark";
 import type { SubmissionView } from "#/server/submissions";
@@ -58,15 +58,7 @@ function MessageView({ submission }: { submission: SubmissionView }) {
 				<article className="note-sheet taped mt-6 p-6 sm:p-8">
 					<p className="serif-quote-lg text-balance">{submission.message}</p>
 
-					<div className="mt-8 flex items-center gap-3 border-t border-ink/10 pt-5">
-						<SongArt song={submission.song} className="size-12" />
-						<div className="min-w-0">
-							<p className="type-title truncate text-ink">
-								{submission.song.title}
-							</p>
-							<p className="type-meta truncate">{submission.song.artist}</p>
-						</div>
-					</div>
+					<MusicPlayer song={submission.song} />
 
 					<div className="mt-5 flex items-end justify-between gap-4">
 						<p className="type-micro">

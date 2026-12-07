@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import type { Song } from "#/data/song";
 import { db } from "#/db";
 import { reports, submissions } from "#/db/schema";
 import { resolveActor } from "#/server/actor";
@@ -21,6 +22,18 @@ function newSlug() {
 	return Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString(
 		"base64url",
 	);
+}
+
+async function withPlayback(song: Song): Promise<Song> {
+	if (song.youtubeId) return song;
+
+	try {
+		const { resolveSongPlayback } = await import("#/server/playback.server");
+		const playback = await resolveSongPlayback(song.title, song.artist);
+		return playback ? { ...song, youtubeId: playback.videoId } : song;
+	} catch {
+		return song;
+	}
 }
 
 async function body(request: Request) {
@@ -70,12 +83,13 @@ export async function handleSubmit(request: Request) {
 	}
 
 	const slug = newSlug();
+	const song = await withPlayback(parsed.data.song);
 	await db.insert(submissions).values({
 		slug,
 		actorId: actor.id,
 		message: parsed.data.message,
 		recipient: parsed.data.recipient,
-		song: parsed.data.song,
+		song,
 		visibility: parsed.data.visibility,
 	});
 

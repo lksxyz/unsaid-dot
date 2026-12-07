@@ -55,6 +55,12 @@ function parseSong(value: unknown): Song | null {
 			? song.cover
 			: undefined;
 
+	const youtubeId =
+		typeof song.youtubeId === "string" &&
+		/^[A-Za-z0-9_-]{11}$/.test(song.youtubeId)
+			? song.youtubeId
+			: undefined;
+
 	let art: readonly [string, string] | undefined;
 	if (Array.isArray(song.art) && song.art.length === 2) {
 		const [from, to] = song.art;
@@ -68,7 +74,7 @@ function parseSong(value: unknown): Song | null {
 		}
 	}
 
-	return { id, title, artist, cover, art };
+	return { id, title, artist, cover, art, youtubeId };
 }
 
 export function parseSubmitPayload(
