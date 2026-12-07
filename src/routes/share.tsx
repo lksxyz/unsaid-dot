@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { Capsule } from "#/components/capsule";
 import { SongArt } from "#/components/song-art";
+import { Turnstile } from "#/components/turnstile";
 import type { Song } from "#/data/song";
 import { searchSongs } from "#/lib/itunes";
+import { useThumbmark } from "#/lib/use-thumbmark";
 
 export const Route = createFileRoute("/share")({ component: Share });
 
@@ -24,6 +26,12 @@ function Share() {
 	const [errors, setErrors] = useState<Errors>({});
 	const [shareId, setShareId] = useState("");
 	const [copied, setCopied] = useState(false);
+	const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+	const [turnstileKey, setTurnstileKey] = useState(0);
+	const [publishing, setPublishing] = useState(false);
+	const [publishError, setPublishError] = useState<string | null>(null);
+	const [origin, setOrigin] = useState("");
+	const thumbmark = useThumbmark();
 	const songInputRef = useRef<HTMLInputElement>(null);
 	const songDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -66,8 +74,18 @@ function Share() {
 		};
 	}, [songQuery, selectedSong]);
 
+	useEffect(() => {
+		setOrigin(window.location.origin);
+	}, []);
+
+	useEffect(() => {
+		if (!copied) return;
+		const timer = setTimeout(() => setCopied(false), 2000);
+		return () => clearTimeout(timer);
+	}, [copied]);
+
 	const shareUrl =
-		shareId === "" ? "" : `${window.location.origin}/m/${shareId}`;
+		shareId === "" || origin === "" ? "" : `${origin}/m/${shareId}`;
 
 	const goTo = (next: Step) => {
 		setStep(next);
@@ -94,12 +112,49 @@ function Share() {
 		setErrors(nextErrors);
 		if (nextErrors.message !== undefined || nextErrors.song !== undefined)
 			return;
+		setTurnstileToken(null);
 		goTo("preview");
 	};
 
-	const handlePublish = () => {
-		setShareId(crypto.randomUUID().slice(0, 8));
-		goTo("done");
+	const handlePublish = async () => {
+		if (!selectedSong || publishing) return;
+
+		setPublishing(true);
+		setPublishError(null);
+
+		try {
+			const response = await fetch("/api/submit", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					message,
+					recipient: to,
+					visibility,
+					song: selectedSong,
+					turnstileToken,
+					thumbmark,
+				}),
+			});
+			const result = (await response.json()) as {
+				slug?: string;
+				error?: string;
+			};
+
+			if (!response.ok || !result.slug) {
+				throw new Error(result.error ?? "Could not publish.");
+			}
+
+			setShareId(result.slug);
+			goTo("done");
+		} catch (error) {
+			setPublishError(
+				error instanceof Error ? error.message : "Could not publish.",
+			);
+			setTurnstileToken(null);
+			setTurnstileKey((key) => key + 1);
+		} finally {
+			setPublishing(false);
+		}
 	};
 
 	const copyLink = async () => {
@@ -120,6 +175,10 @@ function Share() {
 		setErrors({});
 		setShareId("");
 		setCopied(false);
+		setTurnstileToken(null);
+		setTurnstileKey((key) => key + 1);
+		setPublishing(false);
+		setPublishError(null);
 		goTo("write");
 	};
 
@@ -132,6 +191,11 @@ function Share() {
 				visibility={visibility}
 				onEdit={() => goTo("write")}
 				onPublish={handlePublish}
+				onToken={setTurnstileToken}
+				turnstileKey={turnstileKey}
+				publishing={publishing}
+				canPublish={turnstileToken !== null}
+				error={publishError}
 			/>
 		);
 	}
@@ -152,10 +216,10 @@ function Share() {
 		<Page>
 			<BackLink />
 
-			<h1 className="mt-8 max-w-[12em] text-[clamp(38px,5.6vw,72px)] leading-[1.04] font-semibold tracking-[-0.04em] text-balance">
-				What&rsquo;s left <span className="text-lead">unsaid?</span>
+			<h1 className="display display-page mt-8 max-w-[12em]">
+				What&rsquo;s left <em>unsaid?</em>
 			</h1>
-			<p className="mt-5 max-w-[36em] text-[clamp(17px,1.4vw,19px)] leading-[1.55] text-lead text-pretty">
+			<p className="lede mt-5">
 				Write something you&rsquo;ve been meaning to say. To someone, to
 				yourself, or maybe just to get it out of your head. Whatever it is, this
 				is a place for it.
@@ -169,10 +233,7 @@ function Share() {
 				}}
 			>
 				<div>
-					<label
-						htmlFor="message"
-						className="text-[13px] font-bold tracking-[0.14em] text-meta uppercase"
-					>
+					<label htmlFor="message" className="eyebrow">
 						Your message
 					</label>
 					<textarea
@@ -186,28 +247,20 @@ function Share() {
 						rows={6}
 						aria-invalid={errors.message !== undefined}
 						placeholder="I've been wanting to tell you that..."
-						className={[
-							"mt-3 min-h-[190px] w-full resize-none rounded-[20px] border bg-white/80 px-5 py-4 text-[17px] leading-[1.6] text-ink",
-							"transition-colors placeholder:text-ghost focus:bg-white",
-							errors.message === undefined
-								? "border-ink/10 focus:border-ink/25"
-								: "border-error/50",
-						].join(" ")}
+						className="field field-area mt-3 min-h-[190px]"
 					/>
 					<div className="mt-2 flex items-start justify-between gap-4">
-						<p className="text-[13px] font-semibold text-error">
+						<p className="type-meta font-semibold text-error">
 							{errors.message}
 						</p>
-						<p className="ml-auto text-[12px] tabular-nums text-meta">
+						<p className="type-meta ml-auto tabular-nums">
 							{message.length} / 500
 						</p>
 					</div>
 				</div>
 
 				<div>
-					<p className="text-[13px] font-bold tracking-[0.14em] text-meta uppercase">
-						Find a song that feels right
-					</p>
+					<p className="eyebrow">Find a song that feels right</p>
 
 					{selectedSong === null ? (
 						<div className="relative mt-3">
@@ -256,30 +309,25 @@ function Share() {
 									setSongOpen(false);
 								}}
 								placeholder="Search song or artist..."
-								className={[
-									"h-12 w-full rounded-full border bg-white/80 pr-5 pl-11 text-[15px] text-ink",
-									"transition-colors placeholder:text-ghost focus:bg-white",
-									errors.song === undefined
-										? "border-ink/10 focus:border-ink/25"
-										: "border-error/50",
-								].join(" ")}
+								aria-invalid={errors.song !== undefined}
+								className="field h-12 pr-5 pl-11"
 							/>
 
 							{songOpen && songQuery.trim().length >= 2 && (
 								<div
 									ref={songDropdownRef}
-									className="absolute z-20 mt-2 max-h-[19rem] w-full overflow-auto rounded-2xl border border-ink/10 bg-white p-1.5 shadow-[0_18px_40px_-18px_rgb(31_27_22/0.35)]"
+									className="note-sheet absolute z-20 mt-2 max-h-[19rem] w-full overflow-auto p-1.5"
 								>
 									{songLoading ? (
-										<p className="px-3 py-6 text-center text-[13px] text-meta">
+										<p className="px-3 py-6 text-center type-meta">
 											Searching...
 										</p>
 									) : songError ? (
-										<p className="px-3 py-6 text-center text-[13px] text-error">
+										<p className="px-3 py-6 text-center type-meta text-error">
 											Couldn&rsquo;t reach the song library. Try again.
 										</p>
 									) : songResults.length === 0 ? (
-										<p className="px-3 py-6 text-center text-[13px] text-meta">
+										<p className="px-3 py-6 text-center type-meta">
 											No songs match &ldquo;{songQuery.trim()}&rdquo;.
 										</p>
 									) : (
@@ -289,14 +337,14 @@ function Share() {
 													<button
 														type="button"
 														onClick={() => selectSong(song)}
-														className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-pill"
+														className="flex w-full cursor-pointer items-center gap-3 rounded-[8px] px-2.5 py-2 text-left transition-colors duration-150 hover:bg-pill active:bg-pill"
 													>
 														<SongArt song={song} className="size-9" />
 														<span className="min-w-0">
-															<span className="block truncate text-[14px] font-semibold text-ink">
+															<span className="type-label block truncate text-ink">
 																{song.title}
 															</span>
-															<span className="block truncate text-[12px] text-meta">
+															<span className="type-meta block truncate">
 																{song.artist}
 															</span>
 														</span>
@@ -309,41 +357,32 @@ function Share() {
 							)}
 						</div>
 					) : (
-						<div className="mt-3 flex items-center gap-3 rounded-2xl border border-ink/10 bg-white/80 p-3">
+						<div className="note-sheet song-slip mt-3 flex items-center gap-3 p-3">
 							<SongArt song={selectedSong} className="size-14" />
 							<div className="min-w-0 flex-1">
-								<p className="truncate text-[15px] font-semibold text-ink">
+								<p className="type-title truncate text-ink">
 									{selectedSong.title}
 								</p>
-								<p className="truncate text-[13px] text-meta">
-									{selectedSong.artist}
-								</p>
+								<p className="type-meta truncate">{selectedSong.artist}</p>
 							</div>
-							<button
-								type="button"
-								onClick={changeSong}
-								className="cursor-pointer rounded-full px-3 py-2 text-[13px] font-bold text-meta transition-colors hover:bg-pill hover:text-ink"
-							>
+							<button type="button" onClick={changeSong} className="action-sm">
 								Change
 							</button>
 						</div>
 					)}
 
-					<p className="mt-2 text-[13px] text-meta">
+					<p className="type-meta mt-2">
 						Choose a song that says what you can&rsquo;t.
 					</p>
 					{errors.song !== undefined && (
-						<p className="mt-1 text-[13px] font-semibold text-error">
+						<p className="type-meta mt-1 font-semibold text-error">
 							{errors.song}
 						</p>
 					)}
 				</div>
 
 				<div>
-					<label
-						htmlFor="to"
-						className="text-[13px] font-bold tracking-[0.14em] text-meta uppercase"
-					>
+					<label htmlFor="to" className="eyebrow">
 						Who is this for?
 					</label>
 					<input
@@ -353,19 +392,17 @@ function Share() {
 						maxLength={80}
 						onChange={(event) => setTo(event.target.value)}
 						placeholder="Someone special, yourself, or anyone..."
-						className="mt-3 h-12 w-full rounded-full border border-ink/10 bg-white/80 px-5 text-[15px] text-ink transition-colors placeholder:text-ghost focus:border-ink/25 focus:bg-white"
+						className="field mt-3 h-12 px-5"
 					/>
-					<p className="mt-2 text-[13px] text-meta">
+					<p className="type-meta mt-2">
 						Optional. You don&rsquo;t have to reveal who they are.
 					</p>
 				</div>
 
 				<fieldset>
-					<legend className="text-[13px] font-bold tracking-[0.14em] text-meta uppercase">
-						Share your message
-					</legend>
+					<legend className="eyebrow">Share your message</legend>
 					<div className="mt-3 grid gap-3 sm:grid-cols-2">
-						<label className="flex cursor-pointer gap-3 rounded-2xl border border-ink/10 bg-white/55 p-4 transition-colors has-[:checked]:border-ink/25 has-[:checked]:bg-white">
+						<label className="choice">
 							<input
 								type="radio"
 								name="visibility"
@@ -375,19 +412,19 @@ function Share() {
 								className="mt-0.5 size-4 shrink-0 accent-ink"
 							/>
 							<span>
-								<span className="flex flex-wrap items-center gap-2 text-[14px] font-bold text-ink">
+								<span className="type-small flex flex-wrap items-center gap-2 font-bold text-ink">
 									Unlisted
-									<span className="rounded-full bg-pill px-2 py-0.5 text-[10px] font-bold tracking-[0.1em] text-meta uppercase">
+									<span className="type-micro rounded-full bg-pill px-2 py-0.5">
 										Default
 									</span>
 								</span>
-								<span className="mt-1 block text-[13px] leading-5 text-meta">
+								<span className="type-meta mt-1 block">
 									Only people with your message link can see it.
 								</span>
 							</span>
 						</label>
 
-						<label className="flex cursor-pointer gap-3 rounded-2xl border border-ink/10 bg-white/55 p-4 transition-colors has-[:checked]:border-ink/25 has-[:checked]:bg-white">
+						<label className="choice">
 							<input
 								type="radio"
 								name="visibility"
@@ -397,10 +434,10 @@ function Share() {
 								className="mt-0.5 size-4 shrink-0 accent-ink"
 							/>
 							<span>
-								<span className="block text-[14px] font-bold text-ink">
+								<span className="type-small block font-bold text-ink">
 									Public
 								</span>
-								<span className="mt-1 block text-[13px] leading-5 text-meta">
+								<span className="type-meta mt-1 block">
 									Your message can appear in the public collection.
 								</span>
 							</span>
@@ -410,7 +447,7 @@ function Share() {
 
 				<div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-2">
 					<Capsule type="submit">Preview message</Capsule>
-					<p className="text-[13px] text-meta">
+					<p className="type-meta">
 						No account needed. Just say what you need to say.
 					</p>
 				</div>
@@ -426,6 +463,11 @@ function Preview({
 	visibility,
 	onEdit,
 	onPublish,
+	onToken,
+	turnstileKey,
+	publishing,
+	canPublish,
+	error,
 }: {
 	message: string;
 	song: Song;
@@ -433,6 +475,11 @@ function Preview({
 	visibility: Visibility;
 	onEdit: () => void;
 	onPublish: () => void;
+	onToken: (token: string | null) => void;
+	turnstileKey: number;
+	publishing: boolean;
+	canPublish: boolean;
+	error: string | null;
 }) {
 	const meta = `${to.trim() === "" ? "Anonymous" : `To ${to.trim()}`} · ${
 		visibility === "public" ? "Public" : "Unlisted"
@@ -440,40 +487,56 @@ function Preview({
 
 	return (
 		<Page>
-			<p className="text-[12px] font-bold tracking-[0.14em] text-meta uppercase">
-				Message preview
-			</p>
+			<p className="eyebrow">Message preview</p>
 
-			<article className="mt-5 rounded-[28px] border border-ink/[0.08] bg-white/85 p-6 shadow-[0_1px_1px_rgb(31_27_22/0.04),0_28px_56px_-36px_rgb(31_27_22/0.4)] sm:p-8">
-				<p className="text-[clamp(22px,3vw,32px)] leading-[1.35] font-semibold tracking-[-0.02em] text-balance">
-					{message}
-				</p>
+			<article className="note-sheet taped mt-6 p-6 sm:p-8">
+				<p className="serif-quote-lg text-balance">{message}</p>
 
-				<div className="mt-8 flex items-center gap-3 border-t border-ink/[0.08] pt-5">
+				<div className="mt-8 flex items-center gap-3 border-t border-ink/10 pt-5">
 					<SongArt song={song} className="size-12" />
 					<div className="min-w-0">
-						<p className="truncate text-[15px] font-semibold text-ink">
-							{song.title}
-						</p>
-						<p className="truncate text-[13px] text-meta">{song.artist}</p>
+						<p className="type-title truncate text-ink">{song.title}</p>
+						<p className="type-meta truncate">{song.artist}</p>
 					</div>
 				</div>
 
-				<p className="mt-5 text-[12px] font-semibold tracking-[0.06em] text-meta uppercase">
-					{meta}
-				</p>
+				<div className="mt-5 flex items-end justify-between gap-4">
+					<p className="type-micro">{meta}</p>
+					<span className="stamp shrink-0" aria-hidden="true">
+						preview
+					</span>
+				</div>
 			</article>
 
-			<div className="mt-8 flex flex-wrap items-center gap-5">
-				<Capsule onClick={onPublish}>Publish message</Capsule>
-				<button
-					type="button"
-					onClick={onEdit}
-					className="inline-flex min-h-11 cursor-pointer items-center px-1 text-[15px] font-bold text-ink transition-colors hover:text-meta"
-				>
+			<div className="mt-8 max-w-[360px]">
+				<Turnstile key={turnstileKey} action="submit" onToken={onToken} />
+			</div>
+
+			{error && <p className="type-meta mt-3 text-error">{error}</p>}
+
+			<div className="mt-4 flex flex-wrap items-center gap-5">
+				<Capsule onClick={onPublish} disabled={publishing || !canPublish}>
+					{publishing ? "Publishing..." : "Publish message"}
+				</Capsule>
+				<button type="button" onClick={onEdit} className="action">
 					Edit message
 				</button>
 			</div>
+
+			{!canPublish && (
+				<p className="type-meta mt-3">
+					Complete verification to enable publishing.
+				</p>
+			)}
+
+			<p className="type-meta mt-5 max-w-[36em]">
+				Publishing stores an anonymous cookie and a browser fingerprint signal,
+				and Cloudflare Turnstile checks this browser.{" "}
+				<a href="/privacy" className="underline">
+					Privacy note
+				</a>
+				.
+			</p>
 		</Page>
 	);
 }
@@ -493,14 +556,19 @@ function Done({
 }) {
 	return (
 		<Page>
-			<p className="text-[12px] font-bold tracking-[0.14em] text-meta uppercase">
-				Shared
-			</p>
+			<p className="eyebrow">Shared</p>
 
-			<h1 className="mt-5 max-w-[12em] text-[clamp(38px,5.6vw,72px)] leading-[1.04] font-semibold tracking-[-0.04em] text-balance">
-				Your message <span className="text-lead">is ready.</span>
+			<h1 className="display display-page mt-5 max-w-[12em]">
+				Your message <em>is ready.</em>
 			</h1>
-			<p className="mt-5 max-w-[34em] text-[clamp(17px,1.4vw,19px)] leading-[1.55] text-lead text-pretty">
+
+			<div className="mt-6">
+				<span className="stamp stamp-sent" aria-hidden="true">
+					sent
+				</span>
+			</div>
+
+			<p className="lede mt-5">
 				{visibility === "public"
 					? "It can now be found in the public collection."
 					: "Only people with this link can see it."}
@@ -511,27 +579,48 @@ function Done({
 					readOnly
 					value={shareUrl}
 					aria-label="Message link"
-					className="h-13 min-w-0 flex-1 rounded-full border border-ink/10 bg-white/80 px-5 text-[13px] text-meta"
+					onClick={(event) => event.currentTarget.select()}
+					className="field h-13 min-w-0 flex-1 px-5"
 				/>
-				<Capsule onClick={onCopy}>{copied ? "Copied" : "Copy link"}</Capsule>
+				<Capsule onClick={onCopy} className="min-w-[140px]">
+					{copied ? (
+						<>
+							<svg
+								className="copy-check"
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								aria-hidden="true"
+							>
+								<path
+									d="m5 13 4 4L19 7"
+									stroke="currentColor"
+									strokeWidth="2.4"
+									strokeLinecap="round"
+									strokeLinejoin="round"
+								/>
+							</svg>
+							Copied
+						</>
+					) : (
+						"Copy link"
+					)}
+				</Capsule>
+				<span className="sr-only" aria-live="polite">
+					{copied ? "Link copied to clipboard" : ""}
+				</span>
 			</div>
 
-			<p className="mt-4 text-[13px] text-meta">
+			<p className="type-meta mt-4">
 				Keep this link somewhere safe. Anyone with it can read your message.
 			</p>
 
 			<div className="mt-10 flex flex-wrap items-center gap-6">
-				<a
-					href="/from-someone"
-					className="inline-flex min-h-11 items-center text-[15px] font-bold text-ink no-underline transition-colors hover:text-meta"
-				>
+				<a href="/from-someone" className="action">
 					Read other messages
 				</a>
-				<button
-					type="button"
-					onClick={onReset}
-					className="inline-flex min-h-11 cursor-pointer items-center text-[15px] font-bold text-meta transition-colors hover:text-ink"
-				>
+				<button type="button" onClick={onReset} className="action action-muted">
 					Share another
 				</button>
 			</div>
@@ -541,10 +630,7 @@ function Done({
 
 function BackLink() {
 	return (
-		<a
-			href="/from-someone"
-			className="inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-meta no-underline transition-colors hover:text-ink"
-		>
+		<a href="/from-someone" className="action-sm action-muted">
 			<svg
 				width="16"
 				height="16"
@@ -567,10 +653,8 @@ function BackLink() {
 
 function Page({ children }: { children: ReactNode }) {
 	return (
-		<div className="min-h-[calc(100svh-var(--header-h))] bg-[linear-gradient(180deg,#fbf7f0_0%,#f1ebfa_100%)]">
-			<div className="mx-auto w-full max-w-[760px] px-[var(--gutter)] pt-12 pb-24">
-				{children}
-			</div>
+		<div className="page">
+			<div className="page-inner step-in">{children}</div>
 		</div>
 	);
 }
