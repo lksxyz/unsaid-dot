@@ -1,15 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { SongArt } from "#/components/song-art";
-import type { MessageEntry } from "#/data/messages";
-import { messages } from "#/data/messages";
+import type { SubmissionView } from "#/server/submissions";
+import { getPublicSubmissions } from "#/server/submissions";
 
 export const Route = createFileRoute("/from-someone")({
+	loader: () => getPublicSubmissions(),
 	component: FromSomeone,
 });
 
 function FromSomeone() {
+	const submissions = Route.useLoaderData();
 	const [input, setInput] = useState("");
 	const [query, setQuery] = useState("");
 
@@ -18,25 +20,24 @@ function FromSomeone() {
 		return () => clearTimeout(timer);
 	}, [input]);
 
-	const filtered = messages.filter((entry) => {
+	const filtered = submissions.filter((entry) => {
 		if (query === "") return true;
-		return [entry.to, entry.message, entry.song.title, entry.song.artist]
+		return [entry.recipient, entry.message, entry.song.title, entry.song.artist]
+			.filter(Boolean)
 			.join(" ")
 			.toLowerCase()
 			.includes(query);
 	});
 
 	return (
-		<div className="min-h-[calc(100svh-var(--header-h))] bg-[linear-gradient(180deg,#fbf7f0_0%,#f1ebfa_100%)]">
-			<div className="mx-auto w-full max-w-[1280px] px-[var(--gutter)] pt-14 pb-24">
+		<div className="page">
+			<div className="page-inner page-inner-wide step-in">
 				<header className="max-w-[46em]">
-					<p className="text-[13px] font-bold tracking-[0.14em] text-meta uppercase">
-						From someone
-					</p>
-					<h1 className="mt-4 text-[clamp(40px,6.4vw,92px)] leading-[1.02] font-semibold tracking-[-0.04em] text-balance">
-						<span className="text-lead">Not just</span> you.
+					<p className="eyebrow">From someone</p>
+					<h1 className="display display-page mt-4">
+						Not just <em>you.</em>
 					</h1>
-					<p className="mt-6 max-w-[40em] text-[clamp(17px,1.4vw,20px)] leading-[1.55] text-lead text-pretty">
+					<p className="lede mt-6 max-w-[40em]">
 						Somewhere, someone is holding onto the same feelings, remembering
 						someone they can&rsquo;t forget, or wishing they had said something
 						sooner. Maybe you&rsquo;ll find a little of yourself in their words.
@@ -75,58 +76,61 @@ function FromSomeone() {
 						value={input}
 						onChange={(event) => setInput(event.target.value)}
 						placeholder="Search messages or songs"
-						className="h-12 w-full rounded-full border border-ink/10 bg-white/80 pr-5 pl-11 text-[15px] text-ink shadow-[0_1px_1px_rgb(31_27_22/0.04)] transition-colors placeholder:text-ghost focus:border-ink/25 focus:bg-white"
+						className="field h-12 pr-5 pl-11"
 					/>
 				</div>
 
-				<div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-					{filtered.map((entry) => (
-						<MessageCard
-							key={`${entry.to}-${entry.song.title}`}
-							entry={entry}
-						/>
-					))}
-
-					{filtered.length === 0 && (
-						<div className="col-span-full flex flex-col items-center rounded-[24px] border border-dashed border-ink/15 px-6 py-16 text-center">
-							<img src="/silence.png" alt="" className="size-16 opacity-80" />
-							<p className="mt-4 text-[15px] font-semibold text-ink">
-								Nothing matches &ldquo;{input.trim()}&rdquo;.
-							</p>
-							<p className="mt-1 text-sm text-meta">
-								Try a name, a feeling, or a song.
-							</p>
-						</div>
-					)}
-				</div>
+				{filtered.length === 0 ? (
+					<div className="mt-8 flex flex-col items-center rounded-[10px] border border-dashed border-ink/20 px-6 py-16 text-center">
+						<img src="/silence.png" alt="" className="size-16 opacity-80" />
+						<p className="type-title mt-4 text-ink">
+							{query === ""
+								? "Nothing has been shared yet."
+								: `Nothing matches “${input.trim()}”.`}
+						</p>
+						<p className="type-meta mt-1">
+							{query === ""
+								? "Be the first to leave a message."
+								: "Try a name, a feeling, or a song."}
+						</p>
+					</div>
+				) : (
+					<div className="note-grid mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+						{filtered.map((entry) => (
+							<MessageCard key={entry.id} entry={entry} />
+						))}
+					</div>
+				)}
 			</div>
 		</div>
 	);
 }
 
-function MessageCard({ entry }: { entry: MessageEntry }) {
+function MessageCard({ entry }: { entry: SubmissionView }) {
 	const { song } = entry;
 
 	return (
-		<article className="flex flex-col rounded-[24px] border border-ink/[0.08] bg-white/80 p-5 shadow-[0_1px_1px_rgb(31_27_22/0.04),0_24px_48px_-32px_rgb(31_27_22/0.35)] sm:p-6">
-			<p className="text-[11px] font-bold tracking-[0.14em] text-meta uppercase">
-				To
-			</p>
-			<p className="mt-1 text-[15px] font-bold text-ink">{entry.to}</p>
+		<article className="note-card taped flex flex-col p-5 sm:p-6">
+			<p className="eyebrow">To</p>
+			<p className="serif-name mt-1">{entry.recipient ?? "Anonymous"}</p>
 
-			<p className="mt-4 flex-1 text-[15px] leading-[1.65] text-ink/85">
-				{entry.message}
-			</p>
+			<p className="serif-quote mt-4 flex-1 text-ink/85">{entry.message}</p>
 
-			<div className="mt-6 flex items-center gap-3 border-t border-ink/[0.08] pt-4">
+			<div className="mt-6 flex items-center gap-3 border-t border-ink/10 pt-4">
 				<SongArt song={song} />
 
 				<div className="min-w-0">
-					<p className="truncate text-[14px] font-semibold text-ink">
-						{song.title}
-					</p>
-					<p className="truncate text-[13px] text-meta">{song.artist}</p>
+					<p className="type-label truncate text-ink">{song.title}</p>
+					<p className="type-meta truncate">{song.artist}</p>
 				</div>
+
+				<Link
+					to="/m/$slug"
+					params={{ slug: entry.slug }}
+					className="action-sm ml-auto shrink-0"
+				>
+					Open
+				</Link>
 			</div>
 		</article>
 	);
